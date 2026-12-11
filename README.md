@@ -2,6 +2,10 @@
 
 Infer a Java date or timestamp pattern by feeding in samples from the same column or stream. The first value, `2026-05-12`, could mean May 12 or December 5. When the next value is `2026-07-26`, only the year-month-day order survives. The library targets Java 8 and has no runtime dependencies.
 
+## Offline web tool
+
+Download [index.html](./index.html) using GitHub’s **Download raw file** button, then open the saved file in your browser. The page includes all JavaScript, styles and time-zone data and works offline. Enter one date per line and click **推断格式** to see candidate Java patterns. Blank lines are skipped. If a line conflicts with earlier samples, the page shows its line number and keeps the candidates for the accepted rows above it.
+
 ## Quick start
 
 ```java
