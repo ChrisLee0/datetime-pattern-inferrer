@@ -1,5 +1,6 @@
 package io.github.chrislee0.datetime;
 
+import java.time.format.DateTimeFormatter;
 import java.time.format.DateTimeParseException;
 import java.util.ArrayList;
 import java.util.Collections;
@@ -58,9 +59,14 @@ public final class DateTimePatternInferrer {
         return Collections.unmodifiableList(patterns);
     }
 
-    /** Returns a DateTimeFormatter pattern, or throws IllegalStateException until determined. */
+    /** Returns a reading pattern. For mixed fraction widths, use getFormatter() for strict parsing or output. */
     public String getPattern() {
         return determined().pattern();
+    }
+
+    /** Returns an immutable, strict formatter for the current determined layout. */
+    public DateTimeFormatter getFormatter() {
+        return determined().formatter();
     }
 
     /**

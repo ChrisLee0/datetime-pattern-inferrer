@@ -6,9 +6,12 @@ import java.text.ParsePosition;
 import java.text.SimpleDateFormat;
 import java.time.Instant;
 import java.time.LocalDate;
+import java.time.LocalDateTime;
+import java.time.OffsetDateTime;
 import java.time.ZonedDateTime;
 import java.time.format.DateTimeFormatter;
 import java.time.format.ResolverStyle;
+import java.time.format.DateTimeParseException;
 import java.util.Arrays;
 import java.util.Date;
 import java.util.Locale;
@@ -45,6 +48,7 @@ public class DateTimePatternInferrerTest {
         assertFalse(i.isDetermined());
         assertTrue(i.getCandidatePatterns().isEmpty());
         assertThrows(IllegalStateException.class, i::getPattern);
+        assertThrows(IllegalStateException.class, i::getFormatter);
         i.accept("2026-05-12");
         assertFalse(i.isDetermined());
         assertEquals(Arrays.asList("uuuu-MM-dd", "uuuu-dd-MM"), i.getCandidatePatterns());
@@ -154,6 +158,60 @@ public class DateTimePatternInferrerTest {
         for (String bad : Arrays.asList("24:01", "14:60", "14:36:60", "14:36:00+19:00",
                 "14:36:00[Unknown/Zone]")) {
             assertThrows(bad, IllegalArgumentException.class, () -> feed("2026-07-26T" + bad));
+        }
+    }
+
+    @Test public void mixedMillisecondWidths() {
+        String base = "2026-07-26 14:30:05";
+        String[] fractions = {"", ".1", ".12", ".123"};
+        int[] nanos = {0, 100000000, 120000000, 123000000};
+        for (String first : fractions) {
+            for (String second : fractions) {
+                if (first.equals(second)) continue;
+                DateTimePatternInferrer i = feed(base + first, base + second);
+                assertEquals("uuuu-MM-dd HH:mm:ss[.SSS][.SS][.S]", i.getPattern());
+                assertThrows(UnsupportedOperationException.class, i::getSimpleDateFormatPattern);
+                for (int n = 0; n < fractions.length; n++) {
+                    String sample = base + fractions[n];
+                    i.accept(sample);
+                    LocalDateTime parsed = LocalDateTime.parse(sample, i.getFormatter());
+                    assertEquals(nanos[n], parsed.getNano());
+                    assertEquals(parsed, LocalDateTime.parse(sample, modern(i.getPattern())));
+                    assertEquals(parsed, LocalDateTime.parse(i.getFormatter().format(parsed), i.getFormatter()));
+                }
+                for (String bad : Arrays.asList(".", ".1234", ".120.12", "..12", ",12")) {
+                    assertThrows(IllegalArgumentException.class, () -> i.accept(base + bad));
+                    assertThrows(DateTimeParseException.class, () -> LocalDateTime.parse(base + bad, i.getFormatter()));
+                }
+            }
+        }
+    }
+
+    @Test public void optionalFractionBeforeOffsetsAndAfterAnAmbiguousDate() {
+        DateTimePatternInferrer i = feed("2026-05-12T14:30:05Z", "2026-06-07T14:30:05,12+0530");
+        assertFalse(i.isDetermined());
+        assertEquals(2, i.getCandidatePatterns().size());
+        String sample = "2026-07-26T14:30:05,1+0530";
+        i.accept(sample);
+        assertEquals("uuuu-MM-dd'T'HH:mm:ss[,SSS][,SS][,S]XX", i.getPattern());
+        assertEquals(Instant.parse("2026-07-26T09:00:05.1Z"), OffsetDateTime.parse(sample, i.getFormatter()).toInstant());
+        assertThrows(IllegalArgumentException.class, () -> i.accept(sample.replace(',', '.')));
+        assertThrows(IllegalArgumentException.class, () -> i.accept("2026-07-26T14:30+0530"));
+    }
+
+    @Test public void fixedPrecisionAndFormatterSnapshots() {
+        String base = "2026-07-26 14:30:05";
+        DateTimePatternInferrer i = feed(base + ".123", base + ".015");
+        DateTimeFormatter fixed = i.getFormatter();
+        assertEquals("yyyy-MM-dd HH:mm:ss.SSS", i.getSimpleDateFormatPattern());
+        i.accept(base);
+        assertThrows(DateTimeParseException.class, () -> fixed.parse(base));
+        for (String first : Arrays.asList(".1234", ".123456789")) {
+            DateTimePatternInferrer highPrecision = feed(base + first);
+            for (String other : Arrays.asList("", ".1", ".12", ".123", ".12345")) {
+                assertThrows(IllegalArgumentException.class, () -> highPrecision.accept(base + other));
+            }
+            assertEquals(base + first, highPrecision.getFormatter().format(LocalDateTime.parse(base + first, highPrecision.getFormatter())));
         }
     }
 }

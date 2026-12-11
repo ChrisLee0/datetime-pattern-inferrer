@@ -100,7 +100,7 @@ final class SampleLayout {
 
     private static Candidate clock(String remainder) {
         if (remainder.isEmpty()) {
-            return new Candidate("", "", null);
+            return new Candidate("", "", null, "", 0);
         }
         Matcher m = CLOCK.matcher(remainder);
         if (!m.matches()) {
@@ -111,15 +111,11 @@ final class SampleLayout {
         StringBuilder pattern = new StringBuilder(m.group("join").equals("T") ? "'T'" : " ");
         pattern.append(hour).append(":mm");
         if (m.group("seconds") != null) {
-            pattern.append(":ss");
+            pattern.append(":ss").append(Candidate.FRACTION);
         }
         String fraction = m.group("fraction");
-        if (fraction != null) {
-            pattern.append(fraction.charAt(0));
-            for (int i = 1; i < fraction.length(); i++) {
-                pattern.append('S');
-            }
-        }
+        String decimal = fraction == null ? "" : fraction.substring(0, 1);
+        int fractionWidth = fraction == null ? 0 : fraction.length() - 1;
         if (m.group("ampm") != null) {
             pattern.append(" a");
         }
@@ -139,7 +135,7 @@ final class SampleLayout {
         if (m.group("bracket") != null) {
             pattern.append("'['VV']'");
         }
-        return new Candidate(pattern.toString(), shortFields, offset);
+        return new Candidate(pattern.toString(), shortFields, offset, decimal, fractionWidth);
     }
 
     private SampleLayout() {

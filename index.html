@@ -201,15 +201,14 @@ const timeSyntax = new RegExp("^([T ])(\\d{1,2}):(\\d{2})(?::(\\d{2})([.,]\\d{1,
   "(?:( ?)(Z|[+-]\\d{2}(?::?\\d{2})?|" + regionSyntax + "|[A-Z]{2,5}))?(?:\\[(" + regionSyntax + ")\\])?$");
 
 function parseTime(text) {
-  if (!text) return {pattern:"", short:"", offset:null};
+  if (!text) return {pattern:"", short:"", offset:null, decimal:"", width:0};
   const match = timeSyntax.exec(text);
   if (!match) return null;
   const [, join, hour, minute, second, fraction, ampm, gap, zone, bracket] = match;
   if (+minute > 59 || +second > 59 || (ampm ? +hour < 1 || +hour > 12 : +hour > 23)) return null;
   const symbol = ampm ? "h" : "H";
   let pattern = (join === "T" ? "'T'" : " ") + symbol.repeat(2) + ":mm";
-  if (second !== undefined) pattern += ":ss";
-  if (fraction) pattern += fraction[0] + "S".repeat(fraction.length - 1);
+  if (second !== undefined) pattern += ":ss{fraction}";
   if (ampm) pattern += " a";
   let offset = null;
   if (zone) {
@@ -232,7 +231,8 @@ function parseTime(text) {
     if (!regions.has(bracket)) return null;
     pattern += "'['VV']'";
   }
-  return {pattern, short:hour.length === 1 ? symbol : "", offset};
+  return {pattern, short:hour.length === 1 ? symbol : "", offset,
+    decimal:fraction ? fraction[0] : "", width:fraction ? fraction.length - 1 : 0};
 }
 
 function readDate(text) {
@@ -276,7 +276,7 @@ function observations(sample) {
     for (const monthField of monthFields) {
       const fields = {Y:"uuuu", M:monthField, D:"dd"};
       const layout = Array.from(order, (field, i) => date.separators[i] + fields[field]).join("");
-      found.set(prefix + layout + date.end + time.pattern, {short, offset:time.offset});
+      found.set(prefix + layout + date.end + time.pattern, {short, offset:time.offset, decimal:time.decimal, width:time.width});
     }
   }
   return found;
@@ -287,15 +287,29 @@ function intersect(previous, observed) {
   for (const [template, current] of observed) {
     const prior = previous.get(template);
     if (!prior || (prior.offset && current.offset && prior.offset !== current.offset)) continue;
-    next.set(template, {short:[...new Set(prior.short + current.short)].join(""), offset:prior.offset || current.offset});
+    if (prior.decimal && current.decimal && prior.decimal !== current.decimal) continue;
+    if (prior.width !== current.width && (prior.width > 3 || current.width > 3)) continue;
+    next.set(template, {
+      short:[...new Set(prior.short + current.short)].join(""),
+      offset:prior.offset || current.offset,
+      decimal:prior.decimal || current.decimal,
+      width:prior.width === current.width ? prior.width : -1
+    });
   }
   return next;
 }
 
 function patternsOf(candidates) {
-  return Array.from(candidates || [], ([template, evidence]) => template
-    .replace(/M+|d+|H+|h+/g, field => field.length === 2 && evidence.short.includes(field[0]) ? field[0] : field)
-    .replace("{offset}", evidence.offset || "XXX"));
+  return Array.from(candidates || [], ([template, evidence]) => {
+    const {decimal, width} = evidence;
+    const fraction = width === -1
+      ? [3, 2, 1].map(n => "[" + decimal + "S".repeat(n) + "]").join("")
+      : decimal + "S".repeat(width);
+    return template
+      .replace(/M+|d+|H+|h+/g, field => field.length === 2 && evidence.short.includes(field[0]) ? field[0] : field)
+      .replace("{offset}", evidence.offset || "XXX")
+      .replace("{fraction}", fraction);
+  });
 }
 
 // Keep the accepted prefix when a row fails. The UI explicitly labels these partial results.
@@ -316,7 +330,7 @@ function infer(input) {
 
 function legacyPattern(pattern) {
   const fraction = /S+/.exec(pattern);
-  if (pattern.includes("VV") || (fraction && fraction[0].length !== 3)) return null;
+  if (pattern.includes("VV") || /\[[.,]S/.test(pattern) || (fraction && fraction[0].length !== 3)) return null;
   return pattern.replace("uuuu", "yyyy");
 }
 
@@ -325,6 +339,9 @@ const samples = byId("samples");
 function render(state, status, message, patterns = []) {
   byId("result").dataset.state = state;
   byId("status").textContent = status;
+  if (patterns.some(pattern => /\[[.,]S/.test(pattern))) {
+    message += " The optional groups read 0–3 fractional digits. In Java, use getFormatter() for strict parsing or formatting.";
+  }
   byId("message").textContent = message;
   const body = byId("patterns");
   body.textContent = "";
