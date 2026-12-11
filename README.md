@@ -4,7 +4,7 @@ Infer a Java date or timestamp pattern by feeding in samples from the same colum
 
 ## Offline web tool
 
-Download [index.html](./index.html) using GitHub’s **Download raw file** button, then open the saved file in your browser. The page includes all JavaScript, styles and time-zone data and works offline. Enter one date per line and click **推断格式** to see candidate Java patterns. Blank lines are skipped. If a line conflicts with earlier samples, the page shows its line number and keeps the candidates for the accepted rows above it.
+Download [index.html](./index.html) using GitHub’s **Download raw file** button, then open the saved file in your browser. The page includes all JavaScript, styles, fonts and time-zone data and works offline. Enter one date per line and click **Infer patterns** to see candidate Java patterns. Blank lines are skipped. If a line conflicts with earlier samples, the page shows its line number and keeps the candidates for the accepted rows above it.
 
 ## Quick start
 
